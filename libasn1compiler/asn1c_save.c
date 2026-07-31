@@ -672,6 +672,12 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 	}								\
 } while(0)
 
+	/*
+	 * Emit dependency includes *before* the include guard. On a header cycle
+	 * (A -> B -> ... -> A) this lets the recursive re-entry re-expand the body
+	 * so by-value typedef targets are visible; with guard-first ordering the
+	 * re-entry is suppressed and the typedef target is still undefined.
+	 */
 	SAVE_STREAM(fp_h, OT_INCLUDES,	"Including external dependencies", 1);
 
 	safe_fprintf(fp_h,
