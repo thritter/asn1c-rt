@@ -166,6 +166,26 @@ parse_unparsed_oid(const char *buf, int len, uint64_t arcs[], int max_arcs) {
 }
 
 /*
+ * Resolve a bare identifier against the named numbers of an INTEGER or
+ * ENUMERATED type. They are not module-level symbols, so a regular symbol
+ * lookup cannot find them.
+ */
+static asn1p_expr_t *
+find_named_number(asn1p_expr_t *type, const asn1p_ref_t *ref) {
+    asn1p_expr_t *m;
+    if(!type || !ref || ref->comp_count != 1) return NULL;
+    if(type->expr_type != ASN_BASIC_INTEGER
+       && type->expr_type != ASN_BASIC_ENUMERATED)
+        return NULL;
+    TQ_FOR(m, &type->members, next) {
+        if(m->Identifier && m->value && m->value->type == ATV_INTEGER
+           && strcmp(m->Identifier, ref->components[0].name) == 0)
+            return m;
+    }
+    return NULL;
+}
+
+/*
  * Emit content for a value cell.
  * FIX: when the primitive type is OBJECT IDENTIFIER and the value is ATV_UNPARSED,
  *      parse the textual OID and emit proper bytes+length.
@@ -228,6 +248,12 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, asn1p_expr_t *objset) 
 
         asn1p_expr_t *expr_value = cell->value;
         while(expr_value->value->type == ATV_REFERENCED) {
+            asn1p_expr_t *named = find_named_number(
+                cv_type, expr_value->value->value.reference);
+            if(named) {
+                expr_value = named;
+                continue;
+            }
             expr_value = WITH_MODULE_NAMESPACE(
                 expr_value->module, expr_ns,
                 asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr_value,
